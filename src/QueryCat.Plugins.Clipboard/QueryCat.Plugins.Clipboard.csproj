@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <PackageVersion>0.4.4</PackageVersion>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageVersion>0.5.0</PackageVersion>
     <Title>Clipboard Plugin</Title>
     <Authors>Ivan Kozhin</Authors>
     <Description>Clipboard plugin.</Description>
@@ -13,20 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TextCopy" Version="6.2.1" />
     <PackageReference Include="QueryCat" Version="0.20.1" />
-    <PackageReference Update="StyleCop.Analyzers.Unstable" Version="1.2.0.556">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="bin/$(Configuration)/$(TargetFramework)/TextCopy.dll">
-      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-      <Pack>true</Pack>
-      <PackagePath>lib/$(TargetFramework)</PackagePath>
-    </Content>
   </ItemGroup>
 
 </Project>
