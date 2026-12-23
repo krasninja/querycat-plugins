@@ -19,7 +19,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageReference Include="QueryCat" Version="0.20.1" />
+    <PackageReference Include="QueryCat" Version="0.20.2" />
   </ItemGroup>
 
   <ItemGroup>
