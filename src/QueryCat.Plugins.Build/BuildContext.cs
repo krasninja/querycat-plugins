@@ -34,6 +34,7 @@ public sealed class BuildContext : FrostingContext
         "QueryCat.Plugins.Roslyn",
         "QueryCat.Plugins.Subtitles",
         "QueryCat.Plugins.System",
+        "QueryCat.Plugins.Tempo",
         "QueryCat.Plugins.VStarCam",
         "QueryCat.Plugins.WindowsEventLog",
     ];

@@ -59,6 +59,9 @@
   <Folder Name="/System/">
     <Project Path="src/QueryCat.Plugins.System/QueryCat.Plugins.System.csproj" />
   </Folder>
+  <Folder Name="/Tempo/">
+    <Project Path="src/QueryCat.Plugins.Tempo/QueryCat.Plugins.Tempo.csproj" />
+  </Folder>
   <Folder Name="/VisualParadigm/">
     <Project Path="src/QueryCat.Plugins.VisualParadigm/QueryCat.Plugins.VisualParadigm.csproj" />
   </Folder>
