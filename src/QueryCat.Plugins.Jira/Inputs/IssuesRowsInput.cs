@@ -40,6 +40,7 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
             .AddDataPropertyAsJson(p => p)
             .AddProperty("id", p => p.GetValueByPath("id").AsString, "The issue identifier.")
             .AddProperty("key", p => p.GetValueByPath("key").AsString, "The issue key.")
+            .AddProperty("jira_url", GetIssueUrl, "The issue URL in the Jira web interface.")
             .AddProperty("project_key", p => p.GetValueByPath("fields.project.key").AsString, "The issue project key.")
             .AddProperty("project_name", p => p.GetValueByPath("fields.project.name").AsString, "The issue project name.")
             .AddProperty("status", p => p.GetValueByPath("fields.status.name").AsString, "The issue status.")
@@ -52,6 +53,24 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
             .AddProperty("summary", p => p.GetValueByPath("fields.summary").AsString, "The issue summary.")
             .AddProperty("priority", p => p.GetValueByPath("fields.priority.name").AsString, "The issue priority.")
             .AddProperty("priority_id", p => p.GetValueByPath("fields.priority.id").AsString, "The issue priority identifier.");
+    }
+
+    /// <summary>
+    /// Get the issue URL in the Jira web interface. The "self" property contains the REST API URL
+    /// (for example, https://your-domain.atlassian.net/rest/api/3/issue/10002), so the site URL
+    /// is taken from it and combined with the issue key.
+    /// </summary>
+    private static string GetIssueUrl(JsonNode node)
+    {
+        var self = node.GetValueByPath("self").AsString;
+        var key = node.GetValueByPath("key").AsString;
+        if (string.IsNullOrEmpty(self) || string.IsNullOrEmpty(key))
+        {
+            return string.Empty;
+        }
+        var restIndex = self.IndexOf("/rest/", StringComparison.OrdinalIgnoreCase);
+        var baseUrl = restIndex >= 0 ? self[..restIndex] : self;
+        return $"{baseUrl.TrimEnd('/')}/browse/{key}";
     }
 
     /// <inheritdoc />

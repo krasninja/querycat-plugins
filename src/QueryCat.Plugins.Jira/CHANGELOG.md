@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.4.8]
+
+- Add `jira_url` column to `jira_issue` and `jira_issue_search` inputs with the issue URL in the Jira web interface.
+
 ## [0.4.7]
 
 - Add `url` and `username` plugin configuration options (`qcat plugin options set jira ...`).

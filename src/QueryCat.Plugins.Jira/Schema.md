@@ -16,6 +16,7 @@ Issues are the building blocks of any Jira project.
 | --- | --- | --- | --- | --- |
 | `id`| `String` |  |  | The issue identifier. |
 | `key`| `String` | yes | yes | The issue key. |
+| `jira_url`| `String` |  |  | The issue URL in the Jira web interface. |
 | `project_key`| `String` |  |  | The issue project key. |
 | `project_name`| `String` |  |  | The issue project name. |
 | `status`| `String` |  |  | The issue status. |
@@ -64,6 +65,7 @@ Search issues using JQL.
 | --- | --- | --- | --- | --- |
 | `id`| `String` |  |  | The issue identifier. |
 | `key`| `String` |  |  | The issue key. |
+| `jira_url`| `String` |  |  | The issue URL in the Jira web interface. |
 | `project_key`| `String` |  |  | The issue project key. |
 | `project_name`| `String` |  |  | The issue project name. |
 | `status`| `String` |  |  | The issue status. |
