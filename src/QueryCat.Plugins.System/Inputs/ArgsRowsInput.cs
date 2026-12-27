@@ -29,7 +29,7 @@ internal sealed class ArgsRowsInput : EnumerableRowsInput<ArgsRowsInput.ArgDto>
     }
 
     /// <inheritdoc />
-    protected override IEnumerable<ArgDto> GetData(Fetcher<ArgDto> fetch)
+    protected override IEnumerable<ArgDto> GetData(Fetcher<ArgDto> fetcher)
     {
         var list = new List<ArgDto>();
         var args = Environment.GetCommandLineArgs();

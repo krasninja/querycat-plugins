@@ -33,10 +33,11 @@ internal sealed class EnvsRowsInput : EnumerableRowsInput<EnvsRowsInput.EnvDto>
     }
 
     /// <inheritdoc />
-    protected override IEnumerable<EnvDto> GetData(Fetcher<EnvDto> fetch)
+    protected override IEnumerable<EnvDto> GetData(Fetcher<EnvDto> fetcher)
     {
         var list = new List<EnvDto>();
         var enumerator = Environment.GetEnvironmentVariables().GetEnumerator();
+        using var enumerator1 = enumerator as IDisposable;
         while (enumerator.MoveNext())
         {
             list.Add(new EnvDto

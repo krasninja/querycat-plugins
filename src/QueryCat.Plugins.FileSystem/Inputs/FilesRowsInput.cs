@@ -57,7 +57,7 @@ internal sealed class FilesRowsInput : AsyncEnumerableRowsInput<FilesRowsInput.F
 
     /// <inheritdoc />
     protected override async IAsyncEnumerable<FileDto> GetDataAsync(
-        Fetcher<FileDto> fetch,
+        Fetcher<FileDto> fetcher,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var path = OperatingSystem.IsWindows() ? @"C:\" : "/";

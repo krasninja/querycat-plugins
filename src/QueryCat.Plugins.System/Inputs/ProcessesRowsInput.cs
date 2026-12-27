@@ -54,7 +54,7 @@ internal sealed class ProcessesRowsInput : EnumerableRowsInput<ProcessesRowsInpu
     }
 
     /// <inheritdoc />
-    protected override IEnumerable<ProcessDto> GetData(Fetcher<ProcessDto> fetch)
+    protected override IEnumerable<ProcessDto> GetData(Fetcher<ProcessDto> fetcher)
     {
         var processes = Process.GetProcesses();
         foreach (var process in processes)

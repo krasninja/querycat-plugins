@@ -51,7 +51,7 @@ internal sealed class DirectoriesRowsInput : AsyncEnumerableRowsInput<Directorie
 
     /// <inheritdoc />
     protected override async IAsyncEnumerable<DirectoryDto> GetDataAsync(
-        Fetcher<DirectoryDto> fetch,
+        Fetcher<DirectoryDto> fetcher,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var path = OperatingSystem.IsWindows() ? @"C:\" : "/";

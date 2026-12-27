@@ -34,10 +34,10 @@ internal sealed class CamerasRowsInput : AsyncEnumerableRowsInput<Camera>
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<Camera> GetDataAsync(Fetcher<Camera> fetch,
+    protected override IAsyncEnumerable<Camera> GetDataAsync(Fetcher<Camera> fetcher,
         CancellationToken cancellationToken = default)
     {
-        return fetch.FetchAllAsync(async ct =>
+        return fetcher.FetchAllAsync(async ct =>
         {
             using var finder = new CamerasFinder();
             return await finder.FindAsync(ct);

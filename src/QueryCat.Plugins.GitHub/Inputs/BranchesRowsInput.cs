@@ -43,12 +43,12 @@ internal sealed class BranchesRowsInput : BaseRowsInput<Branch>
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<Branch> GetDataAsync(Fetcher<Branch> fetch, CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<Branch> GetDataAsync(Fetcher<Branch> fetcher, CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
 
-        fetch.PageStart = 1;
-        return fetch.FetchPagedAsync(async (page, limit, ct) =>
+        fetcher.PageStart = 1;
+        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
             {
                 return await Client.Repository.Branch.GetAll(owner, repository,
                         new ApiOptions { StartPage = page, PageCount = 1, PageSize = limit });

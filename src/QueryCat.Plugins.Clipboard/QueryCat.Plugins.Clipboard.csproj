@@ -12,8 +12,4 @@
     <PublishTrimmed>True</PublishTrimmed>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="QueryCat" Version="0.20.2" />
-  </ItemGroup>
-
 </Project>

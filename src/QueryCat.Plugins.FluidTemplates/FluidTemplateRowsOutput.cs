@@ -102,7 +102,7 @@ internal class FluidTemplateRowsOutput : IRowsOutput
             var row = input.Enumerate(context).Select(x => x.ToObjectValue()).FirstOrDefault() as Row;
             if (row == null)
             {
-                return NilValue.Empty;
+                return EmptyValue.Instance;
             }
             return CreateFluidValue(row[0]);
         });
