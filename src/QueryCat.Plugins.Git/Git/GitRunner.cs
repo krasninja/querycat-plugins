@@ -8,12 +8,11 @@ namespace QueryCat.Plugins.Git.Git;
 /// </summary>
 public sealed class GitRunner
 {
-    private readonly StringBuilder _args = new();
+    private readonly List<string> _arguments = [];
 
     public GitRunner(string command)
     {
-        _args.Append(command);
-        _args.Append(' ');
+        _arguments.Add(command);
     }
 
     /// <summary>
@@ -23,7 +22,7 @@ public sealed class GitRunner
     /// <returns>Instance of <see cref="GitRunner" />.</returns>
     public GitRunner AddArgument(string argument)
     {
-        AppendQuoted(_args, argument).Append(' ');
+        _arguments.Add(argument);
         return this;
     }
 
@@ -35,30 +34,31 @@ public sealed class GitRunner
     /// <returns>Instance of <see cref="GitRunner" />.</returns>
     public GitRunner AddArgument(string name, string value)
     {
-        _args
-            .Append(name)
-            .Append('=');
-        AppendQuoted(_args, value);
+        _arguments.Add($"{name}={value}");
         return this;
     }
 
     public async Task<string> RunAsync(string? workingDirectory = null, CancellationToken cancellationToken = default)
     {
-        return await RunGitCommandAsync(_args.ToString(), workingDirectory ?? string.Empty, cancellationToken);
+        return await RunGitCommandAsync(_arguments, workingDirectory ?? string.Empty, cancellationToken);
     }
 
-    private static async Task<string> RunGitCommandAsync(string arguments, string workingDirectory, CancellationToken cancellationToken)
+    private static async Task<string> RunGitCommandAsync(IEnumerable<string> arguments, string workingDirectory,
+        CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo
         {
             FileName = OperatingSystem.IsWindows() ? "git.exe" : "git",
-            Arguments = arguments,
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        foreach (var argument in arguments)
+        {
+            psi.ArgumentList.Add(argument);
+        }
 
         using var process = Process.Start(psi);
         if (process == null)

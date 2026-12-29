@@ -1,4 +1,5 @@
 using QueryCat.Backend.Core.Functions;
+using QueryCat.Plugins.Git.Functions;
 using QueryCat.Plugins.Git.Inputs;
 
 namespace QueryCat.Plugins.Git;
@@ -14,6 +15,10 @@ public static class Registration
     /// <param name="functionsManager">Functions manager.</param>
     public static void RegisterFunctions(IFunctionsManager functionsManager)
     {
-        functionsManager.RegisterFunction(GitRefs.GitRefsFunction);
+        functionsManager.RegisterFunction(GitCommit.GitCommitFunction);
+        functionsManager.RegisterFunction(GitCreateBranch.GitCreateBranchFunction);
+        functionsManager.RegisterFunction(GitRemoveBranch.GitRemoveBranchFunction);
+        functionsManager.RegisterFunction(GitRefsRowsInput.GitRefsFunction);
+        functionsManager.RegisterFunction(GitCommitsRowsInput.GitCommitsFunction);
     }
 }

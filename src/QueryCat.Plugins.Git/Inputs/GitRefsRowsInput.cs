@@ -8,7 +8,7 @@ using QueryCat.Plugins.Git.Git;
 
 namespace QueryCat.Plugins.Git.Inputs;
 
-internal sealed class GitRefs : AsyncEnumerableRowsInput<GitRef>
+internal sealed class GitRefsRowsInput : AsyncEnumerableRowsInput<GitRef>
 {
     [SafeFunction]
     [Description("Get Git refs (branches, tags).")]
@@ -16,12 +16,12 @@ internal sealed class GitRefs : AsyncEnumerableRowsInput<GitRef>
     public static VariantValue GitRefsFunction(IExecutionThread thread)
     {
         var workingDirectory = thread.Stack[0].AsString;
-        return VariantValue.CreateFromObject(new GitRefs(workingDirectory));
+        return VariantValue.CreateFromObject(new GitRefsRowsInput(workingDirectory));
     }
 
     private readonly string _workingDirectory;
 
-    public GitRefs(string workingDirectory)
+    public GitRefsRowsInput(string workingDirectory)
     {
         _workingDirectory = workingDirectory;
     }
