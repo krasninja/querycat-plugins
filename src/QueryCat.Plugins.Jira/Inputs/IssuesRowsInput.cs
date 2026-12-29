@@ -21,6 +21,8 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
 {
     private readonly IExecutionThread _thread;
 
+    private string _siteUrl = string.Empty;
+
     private IssuesRowsInput(IExecutionThread thread)
     {
         _thread = thread;
@@ -34,13 +36,13 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
         return VariantValue.CreateFromObject(new IssuesRowsInput(thread));
     }
 
-    public static void InitializeBasicFields(ClassRowsFrameBuilder<JsonNode> builder)
+    public static void InitializeBasicFields(ClassRowsFrameBuilder<JsonNode> builder, Func<string> getSiteUrl)
     {
         builder
             .AddDataPropertyAsJson(p => p)
             .AddProperty("id", p => p.GetValueByPath("id").AsString, "The issue identifier.")
             .AddProperty("key", p => p.GetValueByPath("key").AsString, "The issue key.")
-            .AddProperty("jira_url", GetIssueUrl, "The issue URL in the Jira web interface.")
+            .AddProperty("jira_url", p => GetIssueUrl(p, getSiteUrl()), "The issue URL in the Jira web interface.")
             .AddProperty("project_key", p => p.GetValueByPath("fields.project.key").AsString, "The issue project key.")
             .AddProperty("project_name", p => p.GetValueByPath("fields.project.name").AsString, "The issue project name.")
             .AddProperty("status", p => p.GetValueByPath("fields.status.name").AsString, "The issue status.")
@@ -56,27 +58,36 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
     }
 
     /// <summary>
-    /// Get the issue URL in the Jira web interface. The "self" property contains the REST API URL
-    /// (for example, https://your-domain.atlassian.net/rest/api/3/issue/10002), so the site URL
-    /// is taken from it and combined with the issue key.
+    /// Get the issue URL in the Jira web interface (for example, https://your-domain.atlassian.net/browse/KEY-1).
+    /// The site URL from the plugin configuration is used, because with OAuth2 the "self" property points to
+    /// the API gateway (https://api.atlassian.com/ex/jira/{cloudId}) instead of the site. If the site URL is
+    /// not set, it is derived from the "self" REST API URL.
     /// </summary>
-    private static string GetIssueUrl(JsonNode node)
+    private static string GetIssueUrl(JsonNode node, string siteUrl)
     {
-        var self = node.GetValueByPath("self").AsString;
         var key = node.GetValueByPath("key").AsString;
-        if (string.IsNullOrEmpty(self) || string.IsNullOrEmpty(key))
+        if (string.IsNullOrEmpty(key))
         {
             return string.Empty;
         }
-        var restIndex = self.IndexOf("/rest/", StringComparison.OrdinalIgnoreCase);
-        var baseUrl = restIndex >= 0 ? self[..restIndex] : self;
+        var baseUrl = siteUrl;
+        if (string.IsNullOrEmpty(baseUrl))
+        {
+            var self = node.GetValueByPath("self").AsString;
+            if (string.IsNullOrEmpty(self))
+            {
+                return string.Empty;
+            }
+            var restIndex = self.IndexOf("/rest/", StringComparison.OrdinalIgnoreCase);
+            baseUrl = restIndex >= 0 ? self[..restIndex] : self;
+        }
         return $"{baseUrl.TrimEnd('/')}/browse/{key}";
     }
 
     /// <inheritdoc />
     protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
-        InitializeBasicFields(builder);
+        InitializeBasicFields(builder, () => _siteUrl);
         builder
             .AddProperty("description", p => p.GetValueByPath("renderedFields.description").AsString, "The issue description.")
             .AddKeyColumn("key", isRequired: true);
@@ -87,6 +98,7 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var config = await General.GetConfigurationAsync(_thread, cancellationToken);
+        _siteUrl = config.BasePath;
         var request = new RestRequest("issue/{key}")
             .AddUrlSegment("key", GetKeyColumnValue("key").AsString)
             .AddQueryParameter("expand", "renderedFields");

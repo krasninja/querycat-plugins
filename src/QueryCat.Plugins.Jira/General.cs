@@ -19,8 +19,8 @@ internal static class General
 
     private static readonly HttpClient _httpClient = new();
 
-    // Key is "access token|site url", value is Jira Cloud site id.
-    private static readonly ConcurrentDictionary<string, string> _cloudIdCache = new();
+    // Key is "access token|site url", value is Jira Cloud site id and site URL.
+    private static readonly ConcurrentDictionary<string, (string CloudId, string SiteUrl)> _cloudIdCache = new();
 
     public const string AuthProviderId = "jira";
 
@@ -74,11 +74,12 @@ internal static class General
 
         if (IsOAuthToken(authToken))
         {
+            var (cloudId, siteUrl) = await GetCloudSiteAsync(authToken.AccessToken, url, cancellationToken);
             return new JiraConfiguration
             {
-                BasePath = url,
+                BasePath = siteUrl,
                 OAuthAccessToken = authToken.AccessToken,
-                CloudId = await GetCloudIdAsync(authToken.AccessToken, url, cancellationToken),
+                CloudId = cloudId,
             };
         }
 
@@ -114,14 +115,18 @@ internal static class General
         return value.IsNull ? string.Empty : value.AsString.Trim();
     }
 
-    private static async ValueTask<string> GetCloudIdAsync(
+    /// <summary>
+    /// Get Jira Cloud site id and its URL. With OAuth2 the API is accessed through
+    /// https://api.atlassian.com/ex/jira/{cloudId}, so the real site URL is taken from the accessible resources.
+    /// </summary>
+    private static async ValueTask<(string CloudId, string SiteUrl)> GetCloudSiteAsync(
         string accessToken, string basePath, CancellationToken cancellationToken)
     {
         var normalizedBasePath = NormalizeUrl(basePath);
         var cacheKey = accessToken + "|" + normalizedBasePath;
-        if (_cloudIdCache.TryGetValue(cacheKey, out var cachedCloudId))
+        if (_cloudIdCache.TryGetValue(cacheKey, out var cachedSite))
         {
-            return cachedCloudId;
+            return cachedSite;
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, AccessibleResourcesUrl);
@@ -169,8 +174,14 @@ internal static class General
         {
             throw new QueryCatException("Atlassian returned a Jira Cloud site without a cloud ID.");
         }
-        _cloudIdCache[cacheKey] = cloudId;
-        return cloudId;
+        var siteUrl = NormalizeUrl(resource?["url"]?.GetValue<string>());
+        if (string.IsNullOrEmpty(siteUrl))
+        {
+            siteUrl = normalizedBasePath;
+        }
+        var site = (cloudId, siteUrl);
+        _cloudIdCache[cacheKey] = site;
+        return site;
     }
 
     private static string FormatSites(JsonArray resources)

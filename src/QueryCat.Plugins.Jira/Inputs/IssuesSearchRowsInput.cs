@@ -20,6 +20,8 @@ internal sealed class IssuesSearchRowsInput : AsyncEnumerableRowsInput<JsonNode>
 {
     private readonly IExecutionThread _thread;
 
+    private string _siteUrl = string.Empty;
+
     private IssuesSearchRowsInput(IExecutionThread thread)
     {
         _thread = thread;
@@ -36,7 +38,7 @@ internal sealed class IssuesSearchRowsInput : AsyncEnumerableRowsInput<JsonNode>
     /// <inheritdoc />
     protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
-        IssuesRowsInput.InitializeBasicFields(builder);
+        IssuesRowsInput.InitializeBasicFields(builder, () => _siteUrl);
         builder
             .AddProperty("jql", _ => GetKeyColumnValue("jql"), "JQL.")
             .AddKeyColumn("jql", isRequired: true);
@@ -47,6 +49,7 @@ internal sealed class IssuesSearchRowsInput : AsyncEnumerableRowsInput<JsonNode>
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var config = await General.GetConfigurationAsync(_thread, cancellationToken);
+        _siteUrl = config.BasePath;
         var nextPageToken = string.Empty;
         var list = fetcher.FetchUntilHasMoreAsync(async (ct) =>
         {

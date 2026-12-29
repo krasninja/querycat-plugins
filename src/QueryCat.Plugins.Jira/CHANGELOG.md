@@ -6,7 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [0.4.8]
 
-- Add `jira_url` column to `jira_issue` and `jira_issue_search` inputs with the issue URL in the Jira web interface.
+- Add `jira_url` column to `jira_issue` and `jira_issue_search` inputs with the issue URL in the Jira web interface (`https://<site>/browse/<key>`).
+- Resolve the Jira site URL from accessible resources for OAuth2, so web URLs point to the site instead of the API gateway.
 
 ## [0.4.7]
 
