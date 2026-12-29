@@ -17,6 +17,9 @@ public static class Registration
     {
         functionsManager.RegisterFunction(GitCommit.GitCommitFunction);
         functionsManager.RegisterFunction(GitCreateBranch.GitCreateBranchFunction);
+        functionsManager.RegisterFunction(GitFetch.GitFetchFunction);
+        functionsManager.RegisterFunction(GitPull.GitPullFunction);
+        functionsManager.RegisterFunction(GitPush.GitPushFunction);
         functionsManager.RegisterFunction(GitRemoveBranch.GitRemoveBranchFunction);
         functionsManager.RegisterFunction(GitRefsRowsInput.GitRefsFunction);
         functionsManager.RegisterFunction(GitCommitsRowsInput.GitCommitsFunction);
