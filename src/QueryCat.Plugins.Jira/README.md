@@ -30,6 +30,8 @@ Select the Jira sites that the app can access on the Atlassian consent screen. Q
 
 To log out, run `qcat plugin auth logout jira`.
 
+The issue status update requires the `write:jira-work` scope. If you logged in with the plugin version before 0.4.10, log in again to grant it.
+
 ### API key
 
 QueryCat can store an API key instead of the OAuth2 token:
@@ -62,4 +64,14 @@ select "__data" as data from jira_issue_search() ji where ji.jql = 'key = TEST-1
 
 -- Current user and Jira Cloud site.
 select account_id, display_name, email_address, cloud_id, site_url from jira_myself();
+
+-- Statuses that the issue can be moved to.
+select status, status_id, name from jira_issue_transitions() where issue_key = 'TEST-1863';
+
+-- Change the issue status.
+update jira_issue() set status = 'In Progress' where key = 'TEST-1863';
 ```
+
+### Issue status update
+
+Jira changes the status with workflow transitions, so only the statuses returned by `jira_issue_transitions()` can be set. They depend on the current issue status, the project workflow and your permissions. Use the `status` (name, case-insensitive) or `status_id` column. If several transitions lead to the same status, the first one is used. Transitions with required screen fields are rejected by Jira. Other `jira_issue()` columns cannot be updated.

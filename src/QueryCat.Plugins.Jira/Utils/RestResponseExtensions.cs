@@ -35,4 +35,20 @@ internal static class RestResponseExtensions
 
         return json;
     }
+
+    /// <summary>
+    /// Throw an exception with the server error details if the response is not successful.
+    /// </summary>
+    /// <param name="response">RestSharp response.</param>
+    internal static void EnsureSuccess(this RestResponse response)
+    {
+        if (response.IsSuccessful)
+        {
+            return;
+        }
+        // There is no status code if the request was not completed (for example, connection error).
+        throw new QueryCatException(response.StatusCode == 0
+            ? $"Jira request failed: {response.ErrorMessage}"
+            : $"Jira request failed: {(int)response.StatusCode} {response.StatusCode}. {response.Content}");
+    }
 }

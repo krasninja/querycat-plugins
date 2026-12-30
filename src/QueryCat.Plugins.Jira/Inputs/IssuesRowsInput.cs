@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using RestSharp;
+using QueryCat.Backend.Core;
+using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
 using QueryCat.Backend.Core.Functions;
@@ -11,17 +13,19 @@ using QueryCat.Plugins.Jira.Utils;
 namespace QueryCat.Plugins.Jira.Inputs;
 
 /// <summary>
-/// Issues.
+/// Issues. Supports the status update: the transition to the new status is performed.
 /// </summary>
 /// <remarks>
 /// https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get.
 /// https://github.com/turbot/steampipe-plugin-jira/blob/main/jira/table_jira_issue.go.
 /// </remarks>
-internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
+internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>, IRowsInputUpdate
 {
     private readonly IExecutionThread _thread;
 
     private string _siteUrl = string.Empty;
+
+    private JsonNode? _currentIssue;
 
     private IssuesRowsInput(IExecutionThread thread)
     {
@@ -106,7 +110,87 @@ internal sealed class IssuesRowsInput : AsyncEnumerableRowsInput<JsonNode>
             async ct => (await config.Client.GetAsync(request, ct)).ToJson(), cancellationToken);
         await foreach (var item in list)
         {
+            _currentIssue = item;
             yield return item;
         }
+        _currentIssue = null;
     }
+
+    #region Update
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Jira does not allow to set the status directly. We should find the transition that leads to the status
+    /// and perform it.
+    /// https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-transitions-post.
+    /// </remarks>
+    public async ValueTask<ErrorCode> UpdateValueAsync(int columnIndex, VariantValue value, CancellationToken cancellationToken = default)
+    {
+        // The field of the status object to compare the new value with.
+        string statusField;
+        switch (Columns[columnIndex].Name)
+        {
+            case "status":
+                statusField = "name";
+                break;
+            case "status_id":
+                statusField = "id";
+                break;
+            default:
+                return ErrorCode.NotSupported;
+        }
+        if (_currentIssue == null)
+        {
+            return ErrorCode.NoData;
+        }
+
+        var newStatus = value.IsNull ? string.Empty : value.AsString.Trim();
+        if (string.IsNullOrEmpty(newStatus))
+        {
+            throw new QueryCatException("The issue status cannot be empty.");
+        }
+        if (IsSameStatus(_currentIssue.GetValueByPath("fields.status." + statusField), newStatus))
+        {
+            return ErrorCode.OK;
+        }
+
+        var issueKey = _currentIssue.GetValueByPath("key").AsString;
+        using var config = await General.GetConfigurationAsync(_thread, cancellationToken);
+        var transitions = await IssueTransitionsRowsInput.GetTransitionsAsync(config.Client, issueKey, cancellationToken);
+        var transition = transitions.FirstOrDefault(t => IsSameStatus(t.GetValueByPath("to." + statusField), newStatus));
+        if (transition == null)
+        {
+            throw new QueryCatException(
+                $"Cannot change the status of the issue '{issueKey}' to '{newStatus}'. "
+                + $"Available statuses: {FormatStatuses(transitions)}.");
+        }
+
+        var body = new JsonObject
+        {
+            ["transition"] = new JsonObject
+            {
+                ["id"] = transition.GetValueByPath("id").AsString,
+            },
+        };
+        var request = new RestRequest("issue/{key}/transitions", Method.Post)
+            .AddUrlSegment("key", issueKey)
+            .AddParameter("application/json", body.ToJsonString(), ParameterType.RequestBody);
+        (await config.Client.ExecuteAsync(request, cancellationToken)).EnsureSuccess();
+
+        // Keep the current row actual, so the same status is not applied twice if both "status" and "status_id" are set.
+        _currentIssue["fields"]!["status"] = transition["to"]!.DeepClone();
+        return ErrorCode.OK;
+    }
+
+    private static bool IsSameStatus(VariantValue status, string newStatus)
+        => !status.IsNull && string.Equals(status.AsString, newStatus, StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatStatuses(IReadOnlyList<JsonNode> transitions)
+        => transitions.Count == 0
+            ? "none (check the 'Transition issues' project permission)"
+            : string.Join(", ", transitions
+                .Select(t => $"{t.GetValueByPath("to.name").AsString} ({t.GetValueByPath("to.id").AsString})")
+                .Distinct());
+
+    #endregion
 }

@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Add status update for `jira_issue` input: `update jira_issue() set status = 'Done' where key = 'TEST-1'`.
+- Add `jira_issue_transitions` input with the statuses available for the issue.
+- Request `write:jira-work` OAuth2 scope. Run `qcat plugin auth login jira` again to update issues.
+
 ## [0.4.9]
 
 - Add `jira_myself` input with the current user info, cloud ID and site URL.

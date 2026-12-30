@@ -3,6 +3,7 @@
 - [jira_issue](#jira_issue)
 - [jira_issue_comments](#jira_issue_comments)
 - [jira_issue_search](#jira_issue_search)
+- [jira_issue_transitions](#jira_issue_transitions)
 - [jira_myself](#jira_myself)
 
 ## **jira_issue**
@@ -80,6 +81,24 @@ Search issues using JQL.
 | `priority`| `String` |  |  | The issue priority. |
 | `priority_id`| `String` |  |  | The issue priority identifier. |
 | `jql`| `Void` | yes | yes | JQL. |
+
+## **jira_issue_transitions**
+
+```
+jira_issue_transitions(): Object<IRowsInput>
+```
+
+Get the transitions (available statuses) the current user can perform on the issue.
+
+| Name | Type | Key | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id`| `String` |  |  | The transition identifier. |
+| `name`| `String` |  |  | The transition name. |
+| `issue_key`| `String` | yes | yes | The issue key. |
+| `status`| `String` |  |  | The issue status after the transition. |
+| `status_id`| `String` |  |  | The issue status identifier after the transition. |
+| `status_category`| `String` |  |  | The category of the issue status after the transition. |
+| `has_screen`| `Boolean` |  |  | Does the transition have a screen. The screen can have required fields. |
 
 ## **jira_myself**
 

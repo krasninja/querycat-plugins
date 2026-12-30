@@ -18,6 +18,7 @@ public static class Registration
     {
         functionsManager.RegisterFunction(IssueCommentsRowsInput.JiraIssueCommentsFunction);
         functionsManager.RegisterFunction(IssuesRowsInput.JiraIssueFunction);
+        functionsManager.RegisterFunction(IssueTransitionsRowsInput.JiraIssueTransitionsFunction);
         functionsManager.RegisterFunction(IssuesSearchRowsInput.JiraIssueSearchFunction);
         functionsManager.RegisterFunction(MyselfRowsInput.JiraMyselfFunction);
     }
@@ -36,7 +37,7 @@ public static class Registration
             AuthorizationUrl = "https://auth.atlassian.com/authorize",
             AllowApiKey = true,
             TokenUrl = "https://querycat-auth-broker.anti-soft.ru/oauth/jira/token",
-            Scopes = ["read:jira-work", "read:jira-user", "offline_access"],
+            Scopes = ["read:jira-work", "write:jira-work", "read:jira-user", "offline_access"],
             ExtraParams = new Dictionary<string, string>
             {
                 ["audience"] = "api.atlassian.com",
