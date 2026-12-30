@@ -15,8 +15,5 @@
     <EnableCompressionInSingleFile>True</EnableCompressionInSingleFile>
   </PropertyGroup>
 
-  <ItemGroup Condition=" '$(PublishAot)' != 'true' ">
-    <Compile Remove="Program.cs" />
-  </ItemGroup>
 
 </Project>
