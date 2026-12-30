@@ -3,6 +3,7 @@
 - [jira_issue](#jira_issue)
 - [jira_issue_comments](#jira_issue_comments)
 - [jira_issue_search](#jira_issue_search)
+- [jira_myself](#jira_myself)
 
 ## **jira_issue**
 
@@ -79,3 +80,23 @@ Search issues using JQL.
 | `priority`| `String` |  |  | The issue priority. |
 | `priority_id`| `String` |  |  | The issue priority identifier. |
 | `jql`| `Void` | yes | yes | JQL. |
+
+## **jira_myself**
+
+```
+jira_myself(): Object<IRowsInput>
+```
+
+Get the current user and the Jira site.
+
+| Name | Type | Key | Required | Description |
+| --- | --- | --- | --- | --- |
+| `account_id`| `String` |  |  | The user account identifier. |
+| `account_type`| `String` |  |  | The user account type. |
+| `display_name`| `String` |  |  | The user name. |
+| `email_address`| `String` |  |  | The user email. It can be hidden by the privacy settings. |
+| `active`| `Boolean` |  |  | Is the user active. |
+| `time_zone`| `String` |  |  | The user time zone. |
+| `locale`| `String` |  |  | The user locale. |
+| `cloud_id`| `String` |  |  | The Jira Cloud site identifier. Available only with OAuth2 authorization. |
+| `site_url`| `String` |  |  | The Jira site URL. |

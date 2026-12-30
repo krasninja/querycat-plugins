@@ -19,6 +19,7 @@ public static class Registration
         functionsManager.RegisterFunction(IssueCommentsRowsInput.JiraIssueCommentsFunction);
         functionsManager.RegisterFunction(IssuesRowsInput.JiraIssueFunction);
         functionsManager.RegisterFunction(IssuesSearchRowsInput.JiraIssueSearchFunction);
+        functionsManager.RegisterFunction(MyselfRowsInput.JiraMyselfFunction);
     }
 
     /// <summary>

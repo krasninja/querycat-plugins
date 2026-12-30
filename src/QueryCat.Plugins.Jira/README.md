@@ -59,4 +59,7 @@ select top 10 * from jira_issue_search() ji where ji.jql =
 'assignee = currentUser() AND Status NOT IN (Completed., Cancelled, Canceled, Accepted, Done, Completed)';
 
 select "__data" as data from jira_issue_search() ji where ji.jql = 'key = TEST-1863';
+
+-- Current user and Jira Cloud site.
+select account_id, display_name, email_address, cloud_id, site_url from jira_myself();
 ```
