@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QueryCat.Backend.Core;
@@ -65,7 +66,7 @@ internal sealed class GitHubApiClient
     /// <returns>JSON node.</returns>
     public async Task<JsonNode> GetAsync(string url, CancellationToken cancellationToken = default)
     {
-        using var response = await SendAsync(url, cancellationToken);
+        using var response = await SendAsync(HttpMethod.Get, url, null, cancellationToken);
         return await ReadJsonAsync(response, cancellationToken);
     }
 
@@ -88,18 +89,38 @@ internal sealed class GitHubApiClient
         var separator = url.Contains('?') ? '&' : '?';
         var pageUrl = string.Create(CultureInfo.InvariantCulture,
             $"{url}{separator}page={page}&per_page={Math.Min(limit, MaxPageSize)}");
-        using var response = await SendAsync(pageUrl, cancellationToken);
+        using var response = await SendAsync(HttpMethod.Get, pageUrl, null, cancellationToken);
         var json = await ReadJsonAsync(response, cancellationToken);
         var items = itemsProperty == null ? json : json[itemsProperty];
         return (items.GetItems(), HasNextPage(response));
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string url, CancellationToken cancellationToken)
+    /// <summary>
+    /// Send JSON to URL and get the response JSON.
+    /// </summary>
+    /// <param name="method">HTTP method.</param>
+    /// <param name="url">URL relative to API root.</param>
+    /// <param name="body">Request body.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON node.</returns>
+    public async Task<JsonNode> SendJsonAsync(HttpMethod method, string url, JsonNode body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(method, url, body.ToJsonString(), cancellationToken);
+        return await ReadJsonAsync(response, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string? body,
+        CancellationToken cancellationToken)
     {
         var uri = new Uri(_baseUri, url);
         for (var i = 0; i <= MaxRedirects; i++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var request = new HttpRequestMessage(method, uri);
+            if (body != null)
+            {
+                request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            }
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue(Application.ProductName, null));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             request.Headers.Add("X-GitHub-Api-Version", ApiVersion);

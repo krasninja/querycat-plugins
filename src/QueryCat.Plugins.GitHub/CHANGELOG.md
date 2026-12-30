@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Fix `github_commits_ref` failure on filter by `sha`.
 - Fix `github_repository_collaborators` cast error.
 - Fix `github_repository_contents` failure if `path` is not specified.
+- Add `github_merge_pull_request` function.
+- Add update for `github_pulls` input: `title`, `body`, `state`, `base_ref` and `maintainer_can_modify` columns.
 
 ## [0.6.2]
 

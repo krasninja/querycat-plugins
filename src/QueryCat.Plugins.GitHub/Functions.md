@@ -8,6 +8,7 @@
 | `github_gists(): Object<IRowsInput>`<br /><br /> Return GitHub gists. |
 | `github_issue_comments(): Object<IRowsInput>`<br /><br /> Return GitHub comments for the specific issue. |
 | `github_issue_timeline(): Object<IRowsInput>`<br /><br /> Return GitHub timeline for the specific issue. |
+| `github_merge_pull_request(repository_full_name: String, number: Integer, merge_method?: String := 'merge', commit_title?: String := '', commit_message?: String := '', sha?: String := ''): String`<br /><br /> Merge GitHub pull request into the base branch. Merge method can be 'merge', 'squash' or 'rebase'. If sha is set, the pull request head must match it. Returns the merge commit SHA. |
 | `github_organization_members(): Object<IRowsInput>`<br /><br /> Return GitHub organization members. |
 | `github_organizations(): Object<IRowsInput>`<br /><br /> Return GitHub organizations. |
 | `github_package_versions(): Object<IRowsInput>`<br /><br /> Return GitHub package versions for a specific package in an organization. |

@@ -11,14 +11,27 @@ using QueryCat.Backend.Core.Types;
 namespace QueryCat.Plugins.Github.Inputs;
 
 /// <summary>
-/// GitHub pull requests input.
+/// GitHub pull requests input. Supports update.
 /// </summary>
 /// <remarks>
 /// https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request.
+/// https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request.
 /// </remarks>
-internal sealed class PullRequestsRowsInput : BaseRowsInput
+internal sealed class PullRequestsRowsInput : BaseRowsInput, IRowsInputUpdate
 {
+    private const string OpenState = "open";
+    private const string ClosedState = "closed";
+
     private readonly ILogger _logger = QueryCat.Backend.Core.Application.LoggerFactory.CreateLogger(typeof(PullRequestsRowsInput));
+
+    // The request body with the current row updates. It is sent before moving to the next row.
+    private readonly JsonObject _pendingUpdates = new();
+
+    // The state filter of the current list request, null if there is no filter.
+    private string? _stateFilter;
+
+    // The number of rows that do not match the state filter anymore, so GitHub removed them from the list.
+    private int _removedRowsCount;
 
     [SafeFunction]
     [Description("Return GitHub pull requests of specific repository.")]
@@ -83,20 +96,124 @@ internal sealed class PullRequestsRowsInput : BaseRowsInput
                 GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{number.ToInt32()}"), cancellationToken);
         }
 
-        var state = "all";
+        _stateFilter = null;
+        _removedRowsCount = 0;
         if (TryGetKeyColumnValue("state", VariantValue.Operation.Equals, out var stateValue))
         {
             // The engine compares the filter with the column value, so other casing would silently return nothing.
-            state = stateValue.AsString switch
+            _stateFilter = stateValue.AsString switch
             {
-                "Open" => "open",
-                "Closed" => "closed",
+                "Open" => OpenState,
+                "Closed" => ClosedState,
                 _ => throw new QueryCatException($"Invalid state '{stateValue.AsString}'. Use 'Open' or 'Closed'."),
             };
         }
         _logger.LogDebug("Get for repository = {Repository}.", repository);
         fetcher.Limit = GitHubApiClient.MaxPageSize;
-        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls?state={state}"),
-            cancellationToken: cancellationToken);
+        var url = GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls?state={_stateFilter ?? "all"}");
+        var offset = 0;
+        return fetcher.FetchUntilHasMoreAsync(async ct =>
+        {
+            // The next rows are shifted if the state of the previous ones was changed, consider it to not miss them.
+            offset -= _removedRowsCount;
+            _removedRowsCount = 0;
+            var (pageIndex, skip) = Math.DivRem(offset, fetcher.Limit);
+            var (pageItems, hasMore) = await Client.GetPageAsync(url, pageIndex + 1, fetcher.Limit, cancellationToken: ct);
+            var items = pageItems.Skip(skip).ToList();
+            offset += items.Count;
+            return (items, hasMore);
+        }, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public override async ValueTask<bool> ReadNextAsync(CancellationToken cancellationToken = default)
+    {
+        await FlushUpdatesAsync(cancellationToken);
+        return await base.ReadNextAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override async Task CloseAsync(CancellationToken cancellationToken = default)
+    {
+        // Updates are sent on read next. If there is something left, the query was interrupted.
+        _pendingUpdates.Clear();
+        await base.CloseAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<ErrorCode> UpdateValueAsync(int columnIndex, VariantValue value, CancellationToken cancellationToken = default)
+    {
+        switch (Columns[columnIndex].Name)
+        {
+            case "title":
+                _pendingUpdates["title"] = GetRequiredString(value, "title");
+                break;
+            case "body":
+                _pendingUpdates["body"] = value.IsNull ? string.Empty : value.AsString;
+                break;
+            case "state":
+                _pendingUpdates["state"] = GetRequiredString(value, "state").ToLowerInvariant() switch
+                {
+                    OpenState => OpenState,
+                    ClosedState => ClosedState,
+                    _ => throw new QueryCatException($"Invalid state '{value.AsString}'. Use 'Open' or 'Closed'."),
+                };
+                break;
+            case "base_ref":
+                _pendingUpdates["base"] = GetRequiredString(value, "base_ref");
+                break;
+            case "maintainer_can_modify":
+                _pendingUpdates["maintainer_can_modify"] = value.AsBooleanNullable
+                    ?? throw new QueryCatException("The 'maintainer_can_modify' value must be boolean.");
+                break;
+            default:
+                return ValueTask.FromResult(ErrorCode.NotSupported);
+        }
+        return ValueTask.FromResult(ErrorCode.OK);
+    }
+
+    private async ValueTask FlushUpdatesAsync(CancellationToken cancellationToken)
+    {
+        if (_pendingUpdates.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            await UpdatePullRequestAsync(_pendingUpdates, cancellationToken);
+        }
+        finally
+        {
+            _pendingUpdates.Clear();
+        }
+    }
+
+    private async Task UpdatePullRequestAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
+        var number = ReadCurrentValue("number").ToInt64();
+        _logger.LogDebug("Update for repository = {Repository}, pull number = {PullNumber}.", repository, number);
+        await Client.SendJsonAsync(HttpMethod.Patch,
+            GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{number}"), body, cancellationToken);
+
+        var newState = body.GetString("state");
+        if (_stateFilter != null && newState != null && newState != _stateFilter)
+        {
+            _removedRowsCount++;
+        }
+    }
+
+    private VariantValue ReadCurrentValue(string columnName)
+    {
+        if (ReadValue(this.GetColumnIndexByName(columnName), out var value) != ErrorCode.OK || value.IsNull)
+        {
+            throw new QueryCatException($"Cannot read '{columnName}' of the current pull request.");
+        }
+        return value;
+    }
+
+    private static string GetRequiredString(VariantValue value, string columnName)
+        => value.IsNull || string.IsNullOrWhiteSpace(value.AsString)
+            ? throw new QueryCatException($"The '{columnName}' value cannot be empty.")
+            : value.AsString.Trim();
 }

@@ -18,6 +18,7 @@ public static class Registration
     public static void RegisterFunctions(IFunctionsManager functionsManager)
     {
         functionsManager.RegisterFunction(SetToken.SetTokenFunction);
+        functionsManager.RegisterFunction(MergePullRequest.MergePullRequestFunction);
         functionsManager.RegisterFunction(RepositoriesRowsInput.GitHubRepositoriesFunction);
         functionsManager.RegisterFunction(BranchesRowsInput.GitHubBranchesFunction);
         functionsManager.RegisterFunction(CommitsRefRowsInput.GitHubCommitsRefFunction);

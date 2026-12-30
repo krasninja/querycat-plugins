@@ -58,7 +58,7 @@ internal abstract class BaseRowsInput : AsyncEnumerableRowsInput<JsonNode>
     protected static string FormatTimestamp(VariantValue value)
         => new DateTimeOffset(value.ToDateTime()).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
-    protected static (string Owner, string Repository) SplitFullRepositoryName(string fullRepositoryName)
+    internal static (string Owner, string Repository) SplitFullRepositoryName(string fullRepositoryName)
     {
         var arr = fullRepositoryName.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (arr.Length != 2)

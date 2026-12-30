@@ -37,6 +37,30 @@ where repository_full_name = 'krasninja/querycat' and sha = '208590f512789b0ce2d
 select * from github_search_issues('is:pr archived:false sort:updated-desc is:closed ') limit 20;
 ```
 
+**Update pull request**
+
+The `title`, `body`, `state`, `base_ref` and `maintainer_can_modify` columns can be updated.
+
+```sql
+update github_pulls() set title = 'New title', base_ref = 'develop'
+where repository_full_name = 'krasninja/querycat' and number = 10;
+```
+
+**Close pull request**
+
+```sql
+update github_pulls() set state = 'Closed'
+where repository_full_name = 'krasninja/querycat' and number = 10;
+```
+
+**Merge pull request**
+
+The merge method can be `merge` (default), `squash` or `rebase`. The function returns the merge commit SHA.
+
+```sql
+github_merge_pull_request('krasninja/querycat', 10, merge_method => 'squash');
+```
+
 ## Native AOT Build
 
 ```shell
