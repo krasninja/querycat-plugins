@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
@@ -14,24 +15,9 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/pulls/review-requests.
 /// </remarks>
-internal sealed class PullRequestRequestedReviewsRowsInput : BaseRowsInput<PullRequestRequestedReviewsRowsInput.ReviewRequest>
+internal sealed class PullRequestRequestedReviewsRowsInput : BaseRowsInput
 {
     private readonly ILogger _logger = QueryCat.Backend.Core.Application.LoggerFactory.CreateLogger(typeof(PullRequestRequestedReviewsRowsInput));
-
-    internal sealed class ReviewRequest
-    {
-        public required string Type { get; init; }
-
-        public required long Id { get; init; }
-
-        public required string Name { get; init; }
-
-        public required string LdapName { get; init; }
-
-        public required string UserLogin { get; init; }
-
-        public required string HtmlUrl { get; init; }
-    }
 
     [SafeFunction]
     [Description("Return GitHub review requests for the specific pull request.")]
@@ -47,25 +33,25 @@ internal sealed class PullRequestRequestedReviewsRowsInput : BaseRowsInput<PullR
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<ReviewRequest> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_pull_request_review.go.
         builder
-            .AddDataPropertyAsJson()
+            .AddDataPropertyAsJson(p => p)
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("type", p => p.Type, "Type (team or user).")
-            .AddProperty("id", p => p.Id, "The identifier of the review request.")
-            .AddProperty("name", p => p.Name, "Name of user or team.")
-            .AddProperty("ldap_name", p => p.LdapName, "LDAP distinguished name.")
-            .AddProperty("user_login", p => p.UserLogin, "Login for user type items.")
-            .AddProperty("html_url", p => p.HtmlUrl, "HTML URL.")
+            .AddProperty("type", p => IsUser(p) ? "user" : "team", "Type (team or user).")
+            .AddProperty("id", p => p.GetInteger("id"), "The identifier of the review request.")
+            .AddProperty("name", p => p.GetString("name") ?? p.GetString("login"), "Name of user or team.")
+            .AddProperty("ldap_name", p => p.GetString("ldap_dn") ?? string.Empty, "LDAP distinguished name.")
+            .AddProperty("user_login", p => p.GetString("login") ?? string.Empty, "Login for user type items.")
+            .AddProperty("html_url", p => p.GetString("html_url"), "HTML URL.")
             .AddProperty("pull_number", DataType.Integer, p => GetKeyColumnValue("pull_number"), "Pull request number.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("pull_number", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<ReviewRequest> GetDataAsync(Fetcher<ReviewRequest> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
@@ -73,25 +59,12 @@ internal sealed class PullRequestRequestedReviewsRowsInput : BaseRowsInput<PullR
         return fetcher.FetchAllAsync(async ct =>
         {
             _logger.LogDebug("Get for repository = {Repository}, pull number = {PullNumber}.", repository, number);
-            var result = await Client.Repository.PullRequest.ReviewRequest.Get(owner, repository, number);
-            return result.Teams.Select(t => new ReviewRequest
-            {
-                Type = "team",
-                Id = t.Id,
-                Name = t.Name,
-                LdapName = t.LdapDistinguishedName ?? string.Empty,
-                UserLogin = string.Empty,
-                HtmlUrl = t.HtmlUrl,
-            })
-            .Concat(result.Users.Select(u => new ReviewRequest
-            {
-                Type = "user",
-                Id = u.Id,
-                Name = u.Name ?? u.Login,
-                LdapName = u.LdapDistinguishedName ?? string.Empty,
-                UserLogin = u.Login,
-                HtmlUrl = u.HtmlUrl,
-            }));
+            var result = await Client.GetAsync(
+                GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{number}/requested_reviewers"), ct);
+            return result["teams"].GetItems().Concat(result["users"].GetItems());
         }, cancellationToken);
     }
+
+    // Teams do not have login.
+    private static bool IsUser(JsonNode node) => node["login"] != null;
 }

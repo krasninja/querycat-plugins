@@ -36,7 +36,7 @@ QueryCat.Plugins.<Name>/
     <PackageTags>myplugin querycat</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="QueryCat" Version="0.19.0" />
+    <PackageReference Include="QueryCat" Version="0.20.1" />
   </ItemGroup>
 </Project>
 ```

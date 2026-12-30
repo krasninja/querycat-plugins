@@ -1,6 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using Octokit;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
 using QueryCat.Backend.Core.Functions;
@@ -15,7 +15,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// https://docs.github.com/en/rest/search#search-issues-and-pull-requests.
 /// https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests.
 /// </remarks>
-internal sealed class SearchIssuesRowsInput : BaseRowsInput<Issue>
+internal sealed class SearchIssuesRowsInput : BaseRowsInput
 {
     private const string TermKey = "term";
     private const string DefaultQuery = "is:open archived:false assignee:@me";
@@ -48,24 +48,24 @@ internal sealed class SearchIssuesRowsInput : BaseRowsInput<Issue>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<Issue> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_search_issue.go.
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("id", p => p.Id, "Issue id.")
-            .AddProperty("title", p => p.Title, "Issue title.")
-            .AddProperty("body", p => p.Body, "Issue body.")
-            .AddProperty("state", p => p.State.StringValue, "Issue state.")
-            .AddProperty("author", p => p.User.Login, "Issue author.")
-            .AddProperty("comments", p => p.Comments, "Number of comments.")
-            .AddProperty("number", p => p.Number, "Issue number.")
-            .AddProperty("url", p => p.HtmlUrl, "URL to HTML.")
-            .AddProperty("closed_by_user_id", p => p.ClosedBy?.Id, "The user who closed the issue.")
-            .AddProperty("closed_at", p => p.ClosedAt, "The date when issue was closed.")
-            .AddProperty("merged_at", p => p.PullRequest.MergedAt, "The date when pull request was merged.")
-            .AddProperty("repository_full_name", p => Utils.ExtractRepositoryFullNameFromUrl(p.Url))
-            .AddProperty("created_at", p => p.CreatedAt, "Issue creation date.")
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("id", p => p.GetInteger("id"), "Issue id.")
+            .AddProperty("title", p => p.GetString("title"), "Issue title.")
+            .AddProperty("body", p => p.GetString("body"), "Issue body.")
+            .AddProperty("state", p => p.GetString("state"), "Issue state.")
+            .AddProperty("author", p => p.GetString("user.login"), "Issue author.")
+            .AddProperty("comments", p => p.GetInteger("comments"), "Number of comments.")
+            .AddProperty("number", p => p.GetInteger("number"), "Issue number.")
+            .AddProperty("url", p => p.GetString("html_url"), "URL to HTML.")
+            .AddProperty("closed_by_user_id", p => p.GetInteger("closed_by.id"), "The user who closed the issue.")
+            .AddProperty("closed_at", p => p.GetTimestamp("closed_at"), "The date when issue was closed.")
+            .AddProperty("merged_at", p => p.GetTimestamp("pull_request.merged_at"), "The date when pull request was merged.")
+            .AddProperty("repository_full_name", p => Utils.ExtractRepositoryFullNameFromUrl(p.GetString("url") ?? string.Empty))
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "Issue creation date.")
             .AddProperty(TermKey, DataType.String, _ => GetKeyColumnValue(TermKey))
             .AddKeyColumn("created_at", VariantValue.Operation.GreaterOrEquals)
             .AddKeyColumn("created_at", VariantValue.Operation.LessOrEquals)
@@ -75,44 +75,29 @@ internal sealed class SearchIssuesRowsInput : BaseRowsInput<Issue>
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<Issue> GetDataAsync(Fetcher<Issue> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
-        var request = TryGetKeyColumnValue(TermKey, VariantValue.Operation.Equals, out var term)
-            ? new SearchIssuesRequest(term)
-            : !string.IsNullOrEmpty(_term)
-                ? new SearchIssuesRequest(_term)
-                : new SearchIssuesRequest(DefaultQuery);
-        fetcher.PageStart = 1;
-
-        DateRange? createdAtRange = null;
-        if (this.TryGetKeyColumnValue("created_at", VariantValue.Operation.GreaterOrEquals, out var createdAtStart)
-            && this.TryGetKeyColumnValue("created_at", VariantValue.Operation.LessOrEquals, out var createdAtEnd))
+        // Both "+" and space can be used as a terms separator.
+        var query = GetTerm().AsString.Replace('+', ' ');
+        if (string.IsNullOrWhiteSpace(query))
         {
-            createdAtRange = new DateRange(
-                new DateTimeOffset(createdAtStart.ToDateTime()),
-                new DateTimeOffset(createdAtEnd.ToDateTime()));
+            query = DefaultQuery;
         }
+        query += GetDateRangeQualifier("created_at", "created") + GetDateRangeQualifier("closed_at", "closed");
 
-        DateRange? closedAtRange = null;
-        if (this.TryGetKeyColumnValue("closed_at", VariantValue.Operation.GreaterOrEquals, out var closedAtStart)
-            && this.TryGetKeyColumnValue("closed_at", VariantValue.Operation.LessOrEquals, out var closedAtEnd))
+        _logger.LogDebug("Search for query = '{Query}'.", query);
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"search/issues?q={query}"),
+            itemsProperty: "items", cancellationToken: cancellationToken);
+    }
+
+    private string GetDateRangeQualifier(string columnName, string qualifier)
+    {
+        if (TryGetKeyColumnValue(columnName, VariantValue.Operation.GreaterOrEquals, out var start)
+            && TryGetKeyColumnValue(columnName, VariantValue.Operation.LessOrEquals, out var end))
         {
-            closedAtRange = new DateRange(
-                new DateTimeOffset(closedAtStart.ToDateTime()),
-                new DateTimeOffset(closedAtEnd.ToDateTime()));
+            return $" {qualifier}:{FormatTimestamp(start)}..{FormatTimestamp(end)}";
         }
-
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-            {
-                request.Page = page;
-                request.PerPage = limit;
-                request.Created ??= createdAtRange;
-                request.Closed ??= closedAtRange;
-                _logger.LogDebug("Get for term = '{Term}', page = {Page}, per page = {PerPage}.",
-                    request.Term, request.Page, request.PerPage);
-                var data = (await Client.Search.SearchIssues(request)).Items;
-                return data;
-            }, cancellationToken);
+        return string.Empty;
     }
 }

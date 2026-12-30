@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using Octokit;
-using Octokit.Models.Response;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -15,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/deployments/environments#list-environments.
 /// </remarks>
-internal sealed class RepositoryEnvironmentsRowsInput : BaseRowsInput<DeploymentEnvironment>
+internal sealed class RepositoryEnvironmentsRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub environments of a specific repository.")]
@@ -31,31 +30,28 @@ internal sealed class RepositoryEnvironmentsRowsInput : BaseRowsInput<Deployment
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<DeploymentEnvironment> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_repository_environment.go.
         builder
-            .AddDataPropertyAsJson()
+            .AddDataPropertyAsJson(p => p)
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository (owner/repo).")
-            .AddProperty("id", p => p.Id, "The unique ID of the environment.")
-            .AddProperty("node_id", p => p.NodeId, "The node ID of the environment.")
-            .AddProperty("name", p => p.Name, "The name of the environment.")
-            .AddProperty("url", p => p.Url, "The API URL of the environment.")
-            .AddProperty("html_url", p => p.HtmlUrl, "The HTML URL of the environment.")
-            .AddProperty("created_at", p => p.CreatedAt, "The timestamp when the environment was created.")
-            .AddProperty("updated_at", p => p.UpdatedAt, "The timestamp when the environment was last updated.")
+            .AddProperty("id", p => p.GetInteger("id"), "The unique ID of the environment.")
+            .AddProperty("node_id", p => p.GetString("node_id"), "The node ID of the environment.")
+            .AddProperty("name", p => p.GetString("name"), "The name of the environment.")
+            .AddProperty("url", p => p.GetString("url"), "The API URL of the environment.")
+            .AddProperty("html_url", p => p.GetString("html_url"), "The HTML URL of the environment.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "The timestamp when the environment was created.")
+            .AddProperty("updated_at", p => p.GetTimestamp("updated_at"), "The timestamp when the environment was last updated.")
             .AddKeyColumn("repository_full_name", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<DeploymentEnvironment> GetDataAsync(Fetcher<DeploymentEnvironment> fetcher, CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
+        CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
-
-        return fetcher.FetchAllAsync(async ct =>
-        {
-            var response = await Client.Repository.Environment.GetAll(owner, repository);
-            return response.Environments;
-        }, cancellationToken);
+        fetcher.Limit = GitHubApiClient.MaxPageSize;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/environments"), itemsProperty: "environments", cancellationToken: cancellationToken);
     }
 }

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/teams/teams#list-teams.
 /// </remarks>
-internal sealed class TeamsRowsInput : BaseRowsInput<Team>
+internal sealed class TeamsRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub teams of specific organization.")]
@@ -30,37 +30,28 @@ internal sealed class TeamsRowsInput : BaseRowsInput<Team>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<Team> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
             .AddProperty("organization", DataType.String, _ => GetKeyColumnValue("organization"), "The organization login name.")
-            .AddProperty("id", p => p.Id, "Team id.")
-            .AddProperty("node_id", p => p.NodeId, "Team node id.")
-            .AddProperty("name", p => p.Name, "Team name.")
-            .AddProperty("slug", p => p.Slug, "Team slug.")
-            .AddProperty("description", p => p.Description, "Team description.")
-            .AddProperty("privacy", p => p.Privacy.Value, "Team privacy (secret or closed).")
-            .AddProperty("permission", p => p.Permission, "Team permission.")
-            .AddProperty("members_count", p => p.MembersCount, "Number of team members.")
-            .AddProperty("repos_count", p => p.ReposCount, "Number of repositories.")
-            .AddProperty("url", p => p.Url, "Team URL.")
+            .AddProperty("id", p => p.GetInteger("id"), "Team id.")
+            .AddProperty("node_id", p => p.GetString("node_id"), "Team node id.")
+            .AddProperty("name", p => p.GetString("name"), "Team name.")
+            .AddProperty("slug", p => p.GetString("slug"), "Team slug.")
+            .AddProperty("description", p => p.GetString("description"), "Team description.")
+            .AddProperty("privacy", p => p.GetEnumName("privacy"), "Team privacy (secret or closed).")
+            .AddProperty("permission", p => p.GetString("permission"), "Team permission.")
+            .AddProperty("members_count", p => p.GetInteger("members_count"), "Number of team members.")
+            .AddProperty("repos_count", p => p.GetInteger("repos_count"), "Number of repositories.")
+            .AddProperty("url", p => p.GetString("url"), "Team URL.")
             .AddKeyColumn("organization", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<Team> GetDataAsync(Fetcher<Team> fetcher, CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
+        CancellationToken cancellationToken = default)
     {
-        var organization = GetKeyColumnValue("organization");
-
-        fetcher.PageStart = 1;
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-            await Client.Organization.Team.GetAll(organization,
-                new ApiOptions
-                {
-                    StartPage = page,
-                    PageCount = 1,
-                    PageSize = limit,
-                }),
-            cancellationToken);
+        var organization = GetKeyColumnValue("organization").AsString;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"orgs/{organization}/teams"), cancellationToken: cancellationToken);
     }
 }

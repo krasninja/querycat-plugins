@@ -1,6 +1,7 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using Octokit;
+using QueryCat.Backend.Core;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -15,7 +16,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request.
 /// </remarks>
-internal sealed class PullRequestsRowsInput : BaseRowsInput<PullRequest>
+internal sealed class PullRequestsRowsInput : BaseRowsInput
 {
     private readonly ILogger _logger = QueryCat.Backend.Core.Application.LoggerFactory.CreateLogger(typeof(PullRequestsRowsInput));
 
@@ -33,43 +34,43 @@ internal sealed class PullRequestsRowsInput : BaseRowsInput<PullRequest>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<PullRequest> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("id", p => p.Id, "Pull request id.")
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("id", p => p.GetInteger("id"), "Pull request id.")
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("number", p => p.Number, "The pull request issue number.")
-            .AddProperty("title", p => p.Title, "Pull request title.")
-            .AddProperty("author_name", p => p.User.Name, "The name of the user that submitted the PR.")
-            .AddProperty("author_login", p => p.User.Login, "The login name of the user that submitted the PR.")
-            .AddProperty("state", p => p.State.Value, "The state or the PR (open, closed).")
-            .AddProperty("body", p => p.Body, "Pull request body.")
-            .AddProperty("additions", p => p.Additions, "The number of additions in this PR.")
-            .AddProperty("deletions", p => p.Deletions, "The number of deletions in this PR.")
-            .AddProperty("changed_files", p => p.ChangedFiles, "The number of changed files.")
-            .AddProperty("closed_at", p => p.ClosedAt, "The timestamp when the PR was closed.")
-            .AddProperty("comments", p => p.Comments, "The number of comments on the PR.")
-            .AddProperty("commits", p => p.Commits, "The number of commits in this PR.")
-            .AddProperty("created_at", p => p.CreatedAt, "The timestamp when the PR was created.")
-            .AddProperty("draft", p => p.Draft, "If true, the PR is in draft.")
-            .AddProperty("base_ref", p => p.Base.Ref, "The base branch of the PR in GitHub.")
-            .AddProperty("head_ref", p => p.Head.Ref, "The head branch of the PR in GitHub.")
-            .AddProperty("locked", p => p.Locked, "If true, the PR is locked.")
-            .AddProperty("maintainer_can_modify", p => p.MaintainerCanModify,
+            .AddProperty("number", p => p.GetInteger("number"), "The pull request issue number.")
+            .AddProperty("title", p => p.GetString("title"), "Pull request title.")
+            .AddProperty("author_name", p => p.GetString("user.name"), "The name of the user that submitted the PR.")
+            .AddProperty("author_login", p => p.GetString("user.login"), "The login name of the user that submitted the PR.")
+            .AddProperty("state", p => p.GetEnumName("state"), "The state of the PR (Open, Closed).")
+            .AddProperty("body", p => p.GetString("body"), "Pull request body.")
+            .AddProperty("additions", p => p.GetInteger("additions"), "The number of additions in this PR.")
+            .AddProperty("deletions", p => p.GetInteger("deletions"), "The number of deletions in this PR.")
+            .AddProperty("changed_files", p => p.GetInteger("changed_files"), "The number of changed files.")
+            .AddProperty("closed_at", p => p.GetTimestamp("closed_at"), "The timestamp when the PR was closed.")
+            .AddProperty("comments", p => p.GetInteger("comments"), "The number of comments on the PR.")
+            .AddProperty("commits", p => p.GetInteger("commits"), "The number of commits in this PR.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "The timestamp when the PR was created.")
+            .AddProperty("draft", p => p.GetBoolean("draft"), "If true, the PR is in draft.")
+            .AddProperty("base_ref", p => p.GetString("base.ref"), "The base branch of the PR in GitHub.")
+            .AddProperty("head_ref", p => p.GetString("head.ref"), "The head branch of the PR in GitHub.")
+            .AddProperty("locked", p => p.GetBoolean("locked"), "If true, the PR is locked.")
+            .AddProperty("maintainer_can_modify", p => p.GetBoolean("maintainer_can_modify"),
                 "If true, people with push access to the upstream repository of a fork owned by a user " +
                 "account can commit to the forked branches.")
-            .AddProperty("mergeable", p => p.Mergeable, "If true, the PR can be merged.")
-            .AddProperty("mergeable_state", p => p.MergeableState?.Value, "The mergeability state of the PR.")
-            .AddProperty("merged", p => p.Merged, "If true, the PR has been merged.")
-            .AddProperty("merged_at", p => p.MergedAt, "The timestamp when the PR was merged.")
+            .AddProperty("mergeable", p => p.GetBoolean("mergeable"), "If true, the PR can be merged.")
+            .AddProperty("mergeable_state", p => p.GetEnumName("mergeable_state"), "The mergeability state of the PR.")
+            .AddProperty("merged", p => p.GetTimestamp("merged_at").HasValue, "If true, the PR has been merged.")
+            .AddProperty("merged_at", p => p.GetTimestamp("merged_at"), "The timestamp when the PR was merged.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("number", isRequired: false)
             .AddKeyColumn("state");
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<PullRequest> GetDataAsync(Fetcher<PullRequest> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
@@ -77,30 +78,25 @@ internal sealed class PullRequestsRowsInput : BaseRowsInput<PullRequest>
         var number = GetKeyColumnValue("number");
         if (!number.IsNull)
         {
-            return fetcher.FetchOneAsync(
-                async ct =>
-                {
-                    _logger.LogDebug("Get for repository = {Repository}, pull number = {PullNumber}.", repository, number);
-                    return await Client.Repository.PullRequest.Get(owner, repository, number.ToInt32());
-                }, cancellationToken);
+            _logger.LogDebug("Get for repository = {Repository}, pull number = {PullNumber}.", repository, number);
+            return FetchOneAsync(fetcher,
+                GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{number.ToInt32()}"), cancellationToken);
         }
-        else
+
+        var state = "all";
+        if (TryGetKeyColumnValue("state", VariantValue.Operation.Equals, out var stateValue))
         {
-            fetcher.PageStart = 1;
-            var options = new PullRequestRequest
+            // The engine compares the filter with the column value, so other casing would silently return nothing.
+            state = stateValue.AsString switch
             {
-                State = ItemStateFilter.All,
+                "Open" => "open",
+                "Closed" => "closed",
+                _ => throw new QueryCatException($"Invalid state '{stateValue.AsString}'. Use 'Open' or 'Closed'."),
             };
-            if (TryGetKeyColumnValue("state", VariantValue.Operation.Equals, out var state))
-            {
-                options.State = Enum.Parse<ItemStateFilter>(state);
-            }
-            return fetcher.FetchAllAsync(
-                async ct =>
-                {
-                    _logger.LogDebug("Get for repository = {Repository}.", repository);
-                    return await Client.PullRequest.GetAllForRepository(owner, repository, options);
-                }, cancellationToken);
         }
+        _logger.LogDebug("Get for repository = {Repository}.", repository);
+        fetcher.Limit = GitHubApiClient.MaxPageSize;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls?state={state}"),
+            cancellationToken: cancellationToken);
     }
 }

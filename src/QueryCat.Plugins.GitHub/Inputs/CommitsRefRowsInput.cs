@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -31,24 +30,25 @@ internal sealed class CommitsRefRowsInput : CommitsRowsInput
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<GitHubCommit> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
-        base.Initialize(builder);
+        // Do not call the base method because it adds keys that are not applicable for the single commit.
+        AddCommitColumns(builder);
         builder
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
             .AddProperty("sha", _ => GetKeyColumnValue("sha"), "SHA of the commit.")
-            .AddProperty("additions", p => p.Stats.Additions, "The number of additions in the commit.")
-            .AddProperty("deletions", p => p.Stats.Deletions, "The number of deletions in the commit.")
+            .AddProperty("additions", p => p.GetInteger("stats.additions"), "The number of additions in the commit.")
+            .AddProperty("deletions", p => p.GetInteger("stats.deletions"), "The number of deletions in the commit.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("sha", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override async IAsyncEnumerable<GitHubCommit> GetDataAsync(Fetcher<GitHubCommit> fetcher,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
+        CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
         var sha = GetKeyColumnValue("sha").AsString;
-        yield return await Client.Repository.Commit.Get(owner, repository, sha);
+        return FetchOneAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/commits/{sha}"), cancellationToken);
     }
 }

@@ -1,6 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using Octokit;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -15,7 +15,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request.
 /// </remarks>
-internal sealed class PullRequestCommitsRowsInput : BaseRowsInput<PullRequestCommit>
+internal sealed class PullRequestCommitsRowsInput : BaseRowsInput
 {
     private readonly ILogger _logger = QueryCat.Backend.Core.Application.LoggerFactory.CreateLogger(typeof(PullRequestCommitsRowsInput));
 
@@ -33,39 +33,35 @@ internal sealed class PullRequestCommitsRowsInput : BaseRowsInput<PullRequestCom
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<PullRequestCommit> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
+            .AddDataPropertyAsJson(p => p)
             .AddProperty("pull_number", DataType.Integer, _ => GetKeyColumnValue("pull_number"), "Pull request number.")
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("node_id", p => p.NodeId, "Node id.")
-            .AddProperty("message", p => p.Commit.Message, "Commit message.")
-            .AddProperty("is_verified", p => p.Commit.Verification.Verified, "Is verified.")
-            .AddProperty("sha", p => p.Sha, "Commit SHA.")
-            .AddProperty("url", p => p.HtmlUrl, "Commit URL.")
-            .AddProperty("committer_login", p => p.Committer?.Login, "Committer login.")
-            .AddProperty("committer_email", p => p.Committer?.Email, "Committer email.")
-            .AddProperty("author_login", p => p.Author?.Login, "Author login.")
-            .AddProperty("author_email", p => p.Author?.Email, "Author email.")
-            .AddProperty("author_date", p => p.Commit.Author?.Date, "Author contribution date.")
-            .AddProperty("committer_date", p => p.Commit.Committer?.Date, "Committer contribution date.")
+            .AddProperty("node_id", p => p.GetString("node_id"), "Node id.")
+            .AddProperty("message", p => p.GetString("commit.message"), "Commit message.")
+            .AddProperty("is_verified", p => p.GetBoolean("commit.verification.verified"), "Is verified.")
+            .AddProperty("sha", p => p.GetString("sha"), "Commit SHA.")
+            .AddProperty("url", p => p.GetString("html_url"), "Commit URL.")
+            .AddProperty("committer_login", p => p.GetString("committer.login"), "Committer login.")
+            .AddProperty("committer_email", p => p.GetString("committer.email"), "Committer email.")
+            .AddProperty("author_login", p => p.GetString("author.login"), "Author login.")
+            .AddProperty("author_email", p => p.GetString("author.email"), "Author email.")
+            .AddProperty("author_date", p => p.GetTimestamp("commit.author.date"), "Author contribution date.")
+            .AddProperty("committer_date", p => p.GetTimestamp("commit.committer.date"), "Committer contribution date.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("pull_number", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<PullRequestCommit> GetDataAsync(Fetcher<PullRequestCommit> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
         var number = GetKeyColumnValue("pull_number").ToInt32();
-        return fetcher.FetchAllAsync(
-            async ct =>
-            {
-                _logger.LogDebug("Get for repository = {Repository}, pull number = {PullNumber}.", repository, number);
-                var result = await Client.PullRequest.Commits(owner, repository, number);
-                return result;
-            }, cancellationToken);
+        _logger.LogDebug("Get for repository = {Repository}, pull number = {PullNumber}.", repository, number);
+        fetcher.Limit = GitHubApiClient.MaxPageSize;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{number}/commits"), cancellationToken: cancellationToken);
     }
 }

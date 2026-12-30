@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/commits/comments.
 /// </remarks>
-internal sealed class IssueCommentsRowsInput : BaseRowsInput<IssueComment>
+internal sealed class IssueCommentsRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub comments for the specific issue.")]
@@ -30,34 +30,29 @@ internal sealed class IssueCommentsRowsInput : BaseRowsInput<IssueComment>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<IssueComment> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("id", p => p.Id, "Comment id.")
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("id", p => p.GetInteger("id"), "Comment id.")
             .AddProperty("issue_number", p => GetKeyColumnValue("issue_number"), "Issue number.")
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("body", p => p.Body, "Comment body.")
-            .AddProperty("url", p => p.Url, "Comment URL.")
-            .AddProperty("created_by_id", p => p.User.Id, "User id who created the comment.")
-            .AddProperty("created_by_login", p => p.User.Login, "User login who created the comment.")
-            .AddProperty("created_at", p => p.CreatedAt, "Date of comment creation.")
-            .AddProperty("updated_at", p => p.UpdatedAt, "Date of comment update.")
+            .AddProperty("body", p => p.GetString("body"), "Comment body.")
+            .AddProperty("url", p => p.GetString("url"), "Comment URL.")
+            .AddProperty("created_by_id", p => p.GetInteger("user.id"), "User id who created the comment.")
+            .AddProperty("created_by_login", p => p.GetString("user.login"), "User login who created the comment.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "Date of comment creation.")
+            .AddProperty("updated_at", p => p.GetTimestamp("updated_at"), "Date of comment update.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("issue_number", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<IssueComment> GetDataAsync(Fetcher<IssueComment> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
         var issueNumber = GetKeyColumnValue("issue_number").ToInt32();
-        fetcher.PageStart = 1;
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-        {
-            return await Client.Issue.Comment.GetAllForIssue(owner, repository, issueNumber,
-                new ApiOptions { StartPage = page, PageCount = 1, PageSize = limit });
-        }, cancellationToken);
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/issues/{issueNumber}/comments"), cancellationToken: cancellationToken);
     }
 }

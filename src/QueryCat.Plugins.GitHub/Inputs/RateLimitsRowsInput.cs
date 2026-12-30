@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/rate-limit.
 /// </remarks>
-internal sealed class RateLimitsRowsInput : BaseRowsInput<MiscellaneousRateLimit>
+internal sealed class RateLimitsRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub current account rate limit information.")]
@@ -30,23 +30,21 @@ internal sealed class RateLimitsRowsInput : BaseRowsInput<MiscellaneousRateLimit
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<MiscellaneousRateLimit> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("limit", p => p.Rate.Limit, "The maximum number of requests that the consumer is permitted to make per hour.")
-            .AddProperty("remaining", p => p.Rate.Remaining, "The number of requests remaining in the current rate limit window.")
-            .AddProperty("reset", p => p.Rate.Reset, "The date and time at which the current rate limit window resets.")
-            .AddProperty("reset_at_utc_epoch", p => p.Rate.ResetAsUtcEpochSeconds,
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("limit", p => p.GetInteger("rate.limit"), "The maximum number of requests that the consumer is permitted to make per hour.")
+            .AddProperty("remaining", p => p.GetInteger("rate.remaining"), "The number of requests remaining in the current rate limit window.")
+            .AddProperty("reset", p => DateTimeOffset.FromUnixTimeSeconds(p.GetInteger("rate.reset") ?? 0).UtcDateTime, "The date and time at which the current rate limit window resets.")
+            .AddProperty("reset_at_utc_epoch", p => p.GetInteger("rate.reset"),
                 "The date and time at which the current rate limit window resets - in UTC epoch seconds.");
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<MiscellaneousRateLimit> GetDataAsync(
-        Fetcher<MiscellaneousRateLimit> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
-        return fetcher.FetchOneAsync(
-            async ct => await Client.RateLimit.GetRateLimits(), cancellationToken);
+        return FetchOneAsync(fetcher, "rate_limit", cancellationToken);
     }
 }

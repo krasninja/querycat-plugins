@@ -3,28 +3,31 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>QueryCat.Plugins.Github</RootNamespace>
-    <PackageVersion>0.6.2</PackageVersion>
+    <PackageVersion>0.7.0</PackageVersion>
     <Title>GitHub Plugin</Title>
     <Authors>Ivan Kozhin</Authors>
     <PackageTags>github querycat</PackageTags>
     <AssemblyName Condition=" '$(UseAssemblyName)' == 'true' ">qcat-plugins-github-$(PackageVersion)-$(Runtime)</AssemblyName>
     <PublishSingleFile>True</PublishSingleFile>
     <SelfContained Condition=" '$(UseAssemblyName)' == 'true' ">True</SelfContained>
-    <PublishTrimmed>False</PublishTrimmed>
+    <IsAotCompatible>True</IsAotCompatible>
+    <PublishTrimmed>True</PublishTrimmed>
     <EnableCompressionInSingleFile>True</EnableCompressionInSingleFile>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NET.ILLink.Tasks" Version="11.0.0" />
-    <PackageReference Include="Octokit" Version="14.0.0" />
+  <!-- With native AOT the plugin is the standalone executable that communicates with the host using Thrift. -->
+  <PropertyGroup Condition=" '$(PublishAot)' == 'true' ">
+    <OutputType>Exe</OutputType>
+    <PublishSingleFile>False</PublishSingleFile>
+    <EnableCompressionInSingleFile>False</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup Condition=" '$(PublishAot)' == 'true' ">
+    <PackageReference Include="QueryCat.Plugins.Client" Version="0.4.0" />
+    <!-- QueryCat.Plugins.Client needs it, but does not declare the dependency. -->
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="bin/$(Configuration)/$(TargetFramework)/Octokit.dll">
-      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-      <Pack>true</Pack>
-      <PackagePath>lib/$(TargetFramework)</PackagePath>
-    </Content>
+  <ItemGroup Condition=" '$(PublishAot)' != 'true' ">
+    <Compile Remove="Program.cs" />
   </ItemGroup>
 
 </Project>

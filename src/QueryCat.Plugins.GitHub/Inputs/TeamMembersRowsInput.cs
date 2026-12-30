@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/teams/members#list-team-members.
 /// </remarks>
-internal sealed class TeamMembersRowsInput : BaseRowsInput<User>
+internal sealed class TeamMembersRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub members of a specific team.")]
@@ -30,38 +30,31 @@ internal sealed class TeamMembersRowsInput : BaseRowsInput<User>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<User> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_team_member.go.
         builder
-            .AddDataPropertyAsJson()
+            .AddDataPropertyAsJson(p => p)
             .AddProperty("organization", DataType.String, _ => GetKeyColumnValue("organization"), "The organization login name.")
             .AddProperty("team_slug", DataType.String, _ => GetKeyColumnValue("team_slug"), "The team slug name.")
-            .AddProperty("login", p => p.Login, "The login name of the team member.")
-            .AddProperty("id", p => p.Id, "The unique ID of the team member.")
-            .AddProperty("node_id", p => p.NodeId, "The node ID of the team member.")
-            .AddProperty("avatar_url", p => p.AvatarUrl, "The avatar URL of the team member.")
-            .AddProperty("html_url", p => p.HtmlUrl, "The GitHub profile URL of the team member.")
-            .AddProperty("type", p => p.Type, "The type of the team member (User or Bot).")
-            .AddProperty("site_admin", p => p.SiteAdmin, "True if the team member is a site admin.")
+            .AddProperty("login", p => p.GetString("login"), "The login name of the team member.")
+            .AddProperty("id", p => p.GetInteger("id"), "The unique ID of the team member.")
+            .AddProperty("node_id", p => p.GetString("node_id"), "The node ID of the team member.")
+            .AddProperty("avatar_url", p => p.GetString("avatar_url"), "The avatar URL of the team member.")
+            .AddProperty("html_url", p => p.GetString("html_url"), "The GitHub profile URL of the team member.")
+            .AddProperty("type", p => p.GetString("type"), "The type of the team member (User or Bot).")
+            .AddProperty("site_admin", p => p.GetBoolean("site_admin"), "True if the team member is a site admin.")
             .AddKeyColumn("organization", isRequired: true)
             .AddKeyColumn("team_slug", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<User> GetDataAsync(Fetcher<User> fetcher, CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
+        CancellationToken cancellationToken = default)
     {
         var organization = GetKeyColumnValue("organization").AsString;
         var teamSlug = GetKeyColumnValue("team_slug").AsString;
-
-        return fetcher.FetchAllAsync(async ct =>
-        {
-            // First get the team by slug to get the team ID.
-            var team = await Client.Organization.Team.GetByName(organization, teamSlug);
-
-            // Then get all members of that team.
-            var members = await Client.Organization.Team.GetAllMembers(team.Id);
-            return members;
-        }, cancellationToken);
+        fetcher.Limit = GitHubApiClient.MaxPageSize;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"orgs/{organization}/teams/{teamSlug}/members"), cancellationToken: cancellationToken);
     }
 }

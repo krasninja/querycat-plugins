@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/issues/timeline.
 /// </remarks>
-internal sealed class IssueTimelineRowsInput : BaseRowsInput<TimelineEventInfo>
+internal sealed class IssueTimelineRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub timeline for the specific issue.")]
@@ -30,32 +30,32 @@ internal sealed class IssueTimelineRowsInput : BaseRowsInput<TimelineEventInfo>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<TimelineEventInfo> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("id", p => p.Id, "Timeline id.")
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("id", p => p.GetInteger("id"), "Timeline id.")
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("event", p => p.Event.StringValue, "Event.")
-            .AddProperty("label_name", p => p.Label?.Name, "Label name.")
-            .AddProperty("commit_id", p => p.CommitId, "The related commit identifier.")
-            .AddProperty("actor_login", p => p.Actor?.Login, "Actor login.")
-            .AddProperty("actor_email", p => p.Actor?.Email, "Actor email.")
-            .AddProperty("assignee_login", p => p.Assignee?.Login, "Assignee login.")
-            .AddProperty("assignee_email", p => p.Assignee?.Email, "Assignee email.")
+            .AddProperty("event", p => p.GetString("event"), "Event.")
+            .AddProperty("label_name", p => p.GetString("label.name"), "Label name.")
+            .AddProperty("commit_id", p => p.GetString("commit_id"), "The related commit identifier.")
+            .AddProperty("actor_login", p => p.GetString("actor.login"), "Actor login.")
+            .AddProperty("actor_email", p => p.GetString("actor.email"), "Actor email.")
+            .AddProperty("assignee_login", p => p.GetString("assignee.login"), "Assignee login.")
+            .AddProperty("assignee_email", p => p.GetString("assignee.email"), "Assignee email.")
             .AddProperty("number", DataType.Integer, _ => GetKeyColumnValue("number"), "Issue or pull request number.")
-            .AddProperty("created_at", p => p.CreatedAt, "Creation date and time.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "Creation date and time.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("number", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<TimelineEventInfo> GetDataAsync(Fetcher<TimelineEventInfo> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
         var number = GetKeyColumnValue("number").ToInt32();
-        return fetcher.FetchAllAsync(
-            async ct => await Client.Issue.Timeline.GetAllForIssue(owner, repository, number), cancellationToken);
+        fetcher.Limit = GitHubApiClient.MaxPageSize;
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/issues/{number}/timeline"), cancellationToken: cancellationToken);
     }
 }

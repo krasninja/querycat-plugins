@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/branches/branches.
 /// </remarks>
-internal sealed class BranchesRowsInput : BaseRowsInput<Branch>
+internal sealed class BranchesRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub branches of specific repository.")]
@@ -30,28 +30,23 @@ internal sealed class BranchesRowsInput : BaseRowsInput<Branch>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<Branch> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_branch.go.
         builder
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("name", p => p.Name, "Branch name.")
-            .AddProperty("commit_sha", p => p.Commit.Sha, "Commit SHA the branch refers to.")
-            .AddProperty("commit_url", p => p.Commit.Url, "Commit URL the branch refers to.")
-            .AddProperty("protected", p => p.Protected, "True if branch is protected.")
+            .AddProperty("name", p => p.GetString("name"), "Branch name.")
+            .AddProperty("commit_sha", p => p.GetString("commit.sha"), "Commit SHA the branch refers to.")
+            .AddProperty("commit_url", p => p.GetString("commit.url"), "Commit URL the branch refers to.")
+            .AddProperty("protected", p => p.GetBoolean("protected"), "True if branch is protected.")
             .AddKeyColumn("repository_full_name", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<Branch> GetDataAsync(Fetcher<Branch> fetcher, CancellationToken cancellationToken = default)
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
+        CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
-
-        fetcher.PageStart = 1;
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-            {
-                return await Client.Repository.Branch.GetAll(owner, repository,
-                        new ApiOptions { StartPage = page, PageCount = 1, PageSize = limit });
-            }, cancellationToken);
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/branches"), cancellationToken: cancellationToken);
     }
 }

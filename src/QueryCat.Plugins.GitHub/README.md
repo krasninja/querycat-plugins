@@ -37,6 +37,12 @@ where repository_full_name = 'krasninja/querycat' and sha = '208590f512789b0ce2d
 select * from github_search_issues('is:pr archived:false sort:updated-desc is:closed ') limit 20;
 ```
 
+## Native AOT Build
+
+```shell
+./build.sh -t build-plugins --Project=GitHub --Platform=linux-x64 --PublishAot=true
+```
+
 ## Links
 
 - https://github.com/turbot/steampipe-plugin-github

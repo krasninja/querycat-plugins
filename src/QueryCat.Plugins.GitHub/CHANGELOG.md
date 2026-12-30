@@ -2,6 +2,17 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0]
+
+- Replace Octokit with own HTTP client, support native AOT build.
+- Breaking: `__data` column contains the original GitHub JSON with `snake_case` names (`HtmlUrl` is `html_url` now).
+- Breaking: Return `NULL` instead of `0`, `False` or `0001-01-01` if GitHub does not return the value (for example, `additions` in the pull requests list).
+- `files` in `github_gists` and `payload` in `github_repository_deployments` return JSON.
+- `type` in `github_tree` and `state` in `github_workflows` have string type.
+- Fix `github_commits_ref` failure on filter by `sha`.
+- Fix `github_repository_collaborators` cast error.
+- Fix `github_repository_contents` failure if `path` is not specified.
+
 ## [0.6.2]
 
 - Fix NRE in `github_issue_timeline`.

@@ -1,6 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using Octokit;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -15,7 +15,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/orgs/members.
 /// </remarks>
-internal sealed class OrganizationMembersRowsInput : BaseRowsInput<User>
+internal sealed class OrganizationMembersRowsInput : BaseRowsInput
 {
     private readonly ILogger _logger = QueryCat.Backend.Core.Application.LoggerFactory.CreateLogger(typeof(OrganizationMembersRowsInput));
 
@@ -33,46 +33,40 @@ internal sealed class OrganizationMembersRowsInput : BaseRowsInput<User>
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<User> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         // For reference: https://github.com/turbot/steampipe-plugin-github/blob/main/github/table_github_organization_member.go.
         builder
-            .AddDataPropertyAsJson()
+            .AddDataPropertyAsJson(p => p)
             .AddProperty("organization", DataType.String, _ => GetKeyColumnValue("organization"), "The organization login name.")
-            .AddProperty("login", p => p.Login, "The login name of the member.")
-            .AddProperty("id", p => p.Id, "The unique ID of the member.")
-            .AddProperty("node_id", p => p.NodeId, "The node ID of the member.")
-            .AddProperty("name", p => p.Name, "The name of the member.")
-            .AddProperty("company", p => p.Company, "The company of the member.")
-            .AddProperty("blog", p => p.Blog, "The blog URL of the member.")
-            .AddProperty("location", p => p.Location, "The location of the member.")
-            .AddProperty("email", p => p.Email, "The email address of the member.")
-            .AddProperty("bio", p => p.Bio, "The bio of the member.")
-            .AddProperty("avatar_url", p => p.AvatarUrl, "The avatar URL of the member.")
-            .AddProperty("html_url", p => p.HtmlUrl, "The HTML URL of the member's profile.")
-            .AddProperty("type", p => p.Type, "The type of account.")
-            .AddProperty("site_admin", p => p.SiteAdmin, "Whether the member is a site administrator.")
-            .AddProperty("created_at", p => p.CreatedAt, "The timestamp when the member was created.")
-            .AddProperty("updated_at", p => p.UpdatedAt, "The timestamp when the member was last updated.")
-            .AddProperty("followers", p => p.Followers, "The number of followers.")
-            .AddProperty("following", p => p.Following, "The number of following.")
-            .AddProperty("public_repos", p => p.PublicRepos, "The number of public repositories.")
-            .AddProperty("public_gists", p => p.PublicGists, "The number of public gists.")
+            .AddProperty("login", p => p.GetString("login"), "The login name of the member.")
+            .AddProperty("id", p => p.GetInteger("id"), "The unique ID of the member.")
+            .AddProperty("node_id", p => p.GetString("node_id"), "The node ID of the member.")
+            .AddProperty("name", p => p.GetString("name"), "The name of the member.")
+            .AddProperty("company", p => p.GetString("company"), "The company of the member.")
+            .AddProperty("blog", p => p.GetString("blog"), "The blog URL of the member.")
+            .AddProperty("location", p => p.GetString("location"), "The location of the member.")
+            .AddProperty("email", p => p.GetString("email"), "The email address of the member.")
+            .AddProperty("bio", p => p.GetString("bio"), "The bio of the member.")
+            .AddProperty("avatar_url", p => p.GetString("avatar_url"), "The avatar URL of the member.")
+            .AddProperty("html_url", p => p.GetString("html_url"), "The HTML URL of the member's profile.")
+            .AddProperty("type", p => p.GetString("type"), "The type of account.")
+            .AddProperty("site_admin", p => p.GetBoolean("site_admin"), "Whether the member is a site administrator.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "The timestamp when the member was created.")
+            .AddProperty("updated_at", p => p.GetTimestamp("updated_at"), "The timestamp when the member was last updated.")
+            .AddProperty("followers", p => p.GetInteger("followers"), "The number of followers.")
+            .AddProperty("following", p => p.GetInteger("following"), "The number of following.")
+            .AddProperty("public_repos", p => p.GetInteger("public_repos"), "The number of public repositories.")
+            .AddProperty("public_gists", p => p.GetInteger("public_gists"), "The number of public gists.")
             .AddKeyColumn("organization", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<User> GetDataAsync(Fetcher<User> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
-        var organization = GetKeyColumnValue("organization");
-
-        fetcher.PageStart = 1;
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-        {
-            _logger.LogDebug("Get members for organization = {Organization}.", organization);
-            return await Client.Organization.Member.GetAll(organization.AsString,
-                new ApiOptions { StartPage = page, PageCount = 1, PageSize = limit });
-        }, cancellationToken);
+        var organization = GetKeyColumnValue("organization").AsString;
+        _logger.LogDebug("Get members for organization = {Organization}.", organization);
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"orgs/{organization}/members"), cancellationToken: cancellationToken);
     }
 }

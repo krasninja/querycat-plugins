@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Octokit;
+using System.Text.Json.Nodes;
 using QueryCat.Backend.Core.Data;
 using QueryCat.Backend.Core.Execution;
 using QueryCat.Backend.Core.Fetch;
@@ -14,7 +14,7 @@ namespace QueryCat.Plugins.Github.Inputs;
 /// <remarks>
 /// https://docs.github.com/en/rest/pulls/comments.
 /// </remarks>
-internal sealed class PullRequestCommentsRowsInput : BaseRowsInput<PullRequestReviewComment>
+internal sealed class PullRequestCommentsRowsInput : BaseRowsInput
 {
     [SafeFunction]
     [Description("Return GitHub comments for the specific pull request.")]
@@ -30,41 +30,36 @@ internal sealed class PullRequestCommentsRowsInput : BaseRowsInput<PullRequestRe
     }
 
     /// <inheritdoc />
-    protected override void Initialize(ClassRowsFrameBuilder<PullRequestReviewComment> builder)
+    protected override void Initialize(ClassRowsFrameBuilder<JsonNode> builder)
     {
         builder
-            .AddDataPropertyAsJson()
-            .AddProperty("id", p => p.Id, "Comment id.")
-            .AddProperty("pull_review_id", p => p.PullRequestReviewId, "Pull request review id.")
+            .AddDataPropertyAsJson(p => p)
+            .AddProperty("id", p => p.GetInteger("id"), "Comment id.")
+            .AddProperty("pull_review_id", p => p.GetInteger("pull_request_review_id"), "Pull request review id.")
             .AddProperty("pull_number", DataType.Integer, _ => GetKeyColumnValue("pull_number"), "Pull request number.")
             .AddProperty("repository_full_name", DataType.String, _ => GetKeyColumnValue("repository_full_name"), "The full name of the repository.")
-            .AddProperty("body", p => p.Body, "Comment body.")
-            .AddProperty("url", p => p.HtmlUrl, "Comment URL.")
-            .AddProperty("path", p => p.Path, "Relative path of the file the comment is about.")
-            .AddProperty("commit_id", p => p.CommitId, "Commit id.")
-            .AddProperty("original_commit_id", p => p.OriginalCommitId, "Original commit id.")
-            .AddProperty("diff_hunk", p => p.DiffHunk, "Diff hunk the comment is about.")
-            .AddProperty("in_reply_to_id", p => p.InReplyToId, "Id of the comment this comment replies to.")
-            .AddProperty("position", p => p.Position, "Comment position.")
-            .AddProperty("created_by_id", p => p.User.Id, "User id who created the comment.")
-            .AddProperty("created_by_login", p => p.User.Login, "User login who created the comment.")
-            .AddProperty("created_at", p => p.CreatedAt, "Date of comment creation.")
-            .AddProperty("updated_at", p => p.UpdatedAt, "Date of comment update.")
+            .AddProperty("body", p => p.GetString("body"), "Comment body.")
+            .AddProperty("url", p => p.GetString("html_url"), "Comment URL.")
+            .AddProperty("path", p => p.GetString("path"), "Relative path of the file the comment is about.")
+            .AddProperty("commit_id", p => p.GetString("commit_id"), "Commit id.")
+            .AddProperty("original_commit_id", p => p.GetString("original_commit_id"), "Original commit id.")
+            .AddProperty("diff_hunk", p => p.GetString("diff_hunk"), "Diff hunk the comment is about.")
+            .AddProperty("in_reply_to_id", p => p.GetInteger("in_reply_to_id"), "Id of the comment this comment replies to.")
+            .AddProperty("position", p => p.GetInteger("position"), "Comment position.")
+            .AddProperty("created_by_id", p => p.GetInteger("user.id"), "User id who created the comment.")
+            .AddProperty("created_by_login", p => p.GetString("user.login"), "User login who created the comment.")
+            .AddProperty("created_at", p => p.GetTimestamp("created_at"), "Date of comment creation.")
+            .AddProperty("updated_at", p => p.GetTimestamp("updated_at"), "Date of comment update.")
             .AddKeyColumn("repository_full_name", isRequired: true)
             .AddKeyColumn("pull_number", isRequired: true);
     }
 
     /// <inheritdoc />
-    protected override IAsyncEnumerable<PullRequestReviewComment> GetDataAsync(Fetcher<PullRequestReviewComment> fetcher,
+    protected override IAsyncEnumerable<JsonNode> GetDataAsync(Fetcher<JsonNode> fetcher,
         CancellationToken cancellationToken = default)
     {
         var (owner, repository) = SplitFullRepositoryName(GetKeyColumnValue("repository_full_name"));
         var pullNumber = GetKeyColumnValue("pull_number").ToInt32();
-        fetcher.PageStart = 1;
-        return fetcher.FetchPagedAsync(async (page, limit, ct) =>
-        {
-            return await Client.PullRequest.ReviewComment.GetAll(owner, repository, pullNumber,
-                new ApiOptions { StartPage = page, PageCount = 1, PageSize = limit });
-        }, cancellationToken);
+        return FetchPagesAsync(fetcher, GitHubApiClient.FormatUrl($"repos/{owner}/{repository}/pulls/{pullNumber}/comments"), cancellationToken: cancellationToken);
     }
 }

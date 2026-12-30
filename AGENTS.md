@@ -15,7 +15,7 @@ build.sh / build.ps1          # Entry point for the Cake build tool
 QueryCat.Plugins.sln
 ```
 
-The `backend` submodule is the source of truth for the plugin API (`backend/src/QueryCat.Backend.Core`). If a type or method is unclear, look it up there instead of guessing. Plugins reference the **NuGet** `QueryCat` package, not the submodule, so the API that plugins can use is the one in the package version given in the `.csproj` (currently `0.19.0`).
+The `backend` submodule is the source of truth for the plugin API (`backend/src/QueryCat.Backend.Core`). If a type or method is unclear, look it up there instead of guessing. Plugins reference the **NuGet** `QueryCat` package, not the submodule, so the API that plugins can use is the one in the package version given in the `.csproj` (currently `0.20.1`).
 
 If `backend/` is empty, run `git submodule update --init`.
 
@@ -79,7 +79,7 @@ src/QueryCat.Plugins.<Name>/
 
   <ItemGroup>
     <PackageReference Include="SomeThirdParty.Library" Version="1.2.3" />
-    <PackageReference Include="QueryCat" Version="0.19.0" />
+    <PackageReference Include="QueryCat" Version="0.20.1" />
   </ItemGroup>
 
   <!-- Third-party assemblies must be packed into the .nupkg explicitly, otherwise the plugin fails to load. -->
